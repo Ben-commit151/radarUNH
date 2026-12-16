@@ -1,0 +1,1647 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Radar UNH – Salle de contrôle</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.4/mqtt.min.js"></script>
+    <style>
+      :root {
+        --canvas: #0b0c0e;
+        --panel: #141619;
+        --bord: #25282d;
+        --bord2: #34383e;
+        --texte: #d8d9da;
+        --texte2: #8e9298;
+        --faible: #5b5f66;
+        --vert: #00ff00;
+        --vert2: #00ff00;
+        --jaune: #ffff00;
+        --orange: #ff8800;
+        --rouge: #ff0000;
+        --bleu: #5794f2;
+        --sans: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        --mono: "Roboto Mono", Consolas, "Courier New", monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--texte);
+        font: 13px/1.4 var(--sans);
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 48px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--bord);
+        background: var(--panel);
+      }
+      .nav .fil {
+        font-size: 14px;
+        color: var(--texte2);
+      }
+      .nav .fil b {
+        color: var(--texte);
+        font-weight: 500;
+      }
+      .nav .esp {
+        flex: 1;
+      }
+      .pastille {
+        font: 12px var(--mono);
+        padding: 3px 8px;
+        border-radius: 2px;
+        background: #1f2126;
+        color: var(--texte2);
+      }
+      .pastille.ok {
+        color: var(--vert);
+      }
+      .pastille.er {
+        color: var(--rouge);
+      }
+      .pastille.wr {
+        color: var(--orange);
+      }
+      #hr {
+        font: 13px var(--mono);
+        color: var(--texte2);
+      }
+      .vars {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        border-bottom: 1px solid var(--bord);
+      }
+      .var {
+        display: inline-flex;
+        align-items: stretch;
+        border: 1px solid var(--bord2);
+        border-radius: 2px;
+        height: 30px;
+      }
+      .var label {
+        display: flex;
+        align-items: center;
+        padding: 0 8px;
+        background: #1f2126;
+        color: var(--texte2);
+        font-size: 12px;
+        border-right: 1px solid var(--bord2);
+      }
+      .var input {
+        border: 0;
+        background: var(--canvas);
+        color: var(--texte);
+        padding: 0 8px;
+        font: 12px var(--mono);
+        outline: none;
+      }
+      .var input[type="checkbox"] {
+        width: auto;
+        margin: 0 8px;
+      }
+      button {
+        height: 30px;
+        padding: 0 12px;
+        border: 1px solid var(--bord2);
+        border-radius: 2px;
+        background: #1f2126;
+        color: var(--texte);
+        font: 12px var(--sans);
+        cursor: pointer;
+      }
+      button:hover {
+        background: #2a2d33;
+      }
+      button.pri {
+        background: var(--vert2);
+        border-color: var(--vert2);
+        color: #0b0c0e;
+        font-weight: 600;
+      }
+      button.pri:hover {
+        background: var(--vert);
+      }
+      .sep {
+        width: 1px;
+        height: 22px;
+        background: var(--bord2);
+        margin: 0 6px;
+      }
+      .tab {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 8px;
+        padding: 8px 16px 16px;
+      }
+      .p {
+        background: var(--panel);
+        border: 1px solid var(--bord);
+        border-radius: 3px;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .p > h3 {
+        margin: 0;
+        padding: 8px 10px 4px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--texte);
+        display: flex;
+        justify-content: space-between;
+      }
+      .p > h3 span {
+        font: 11px var(--mono);
+        color: var(--faible);
+        font-weight: 400;
+      }
+      .p .c {
+        padding: 4px 10px 10px;
+        flex: 1;
+        min-height: 0;
+      }
+      .w2 {
+        grid-column: span 2;
+      }
+      .w3 {
+        grid-column: span 3;
+      }
+      .w4 {
+        grid-column: span 4;
+      }
+      .w5 {
+        grid-column: span 5;
+      }
+      .w6 {
+        grid-column: span 6;
+      }
+      .w7 {
+        grid-column: span 7;
+      }
+      .w12 {
+        grid-column: span 12;
+      }
+      .stat .c {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 10px 12px;
+      }
+      .stat b {
+        font: 500 34px/1 var(--sans);
+        letter-spacing: -0.5px;
+      }
+      .stat small {
+        font-size: 16px;
+        color: var(--texte2);
+        margin-left: 4px;
+      }
+      .etat .c {
+        border-radius: 0 0 3px 3px;
+        justify-content: center;
+      }
+      .etat b {
+        font-size: 22px;
+      }
+      .etat.up b {
+        color: var(--vert);
+      }
+      .etat.down b {
+        color: var(--rouge);
+      }
+      .etat .mode {
+        display: block;
+        font: 11px var(--mono);
+        color: var(--texte2);
+        text-align: center;
+        margin-top: 4px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font: 12px var(--mono);
+      }
+      th {
+        text-align: left;
+        font: 500 12px var(--sans);
+        color: var(--texte2);
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--bord2);
+      }
+      td {
+        padding: 5px 8px;
+        border-bottom: 1px solid var(--bord);
+      }
+      tbody tr {
+        cursor: pointer;
+      }
+      tbody tr:hover td {
+        background: #1b1d21;
+      }
+      tr.s td {
+        background: #22252a;
+      }
+      .ok {
+        color: var(--vert);
+      }
+      .wr {
+        color: var(--orange);
+      }
+      .er {
+        color: var(--rouge);
+      }
+      .mu {
+        color: var(--faible);
+      }
+      .badge {
+        font: 600 12px var(--mono);
+      }
+      .al {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 7px 4px;
+        border-bottom: 1px solid var(--bord);
+      }
+      .al i {
+        width: 4px;
+        align-self: stretch;
+        border-radius: 2px;
+        background: var(--jaune);
+      }
+      .al.er i {
+        background: var(--rouge);
+      }
+      .al.ur i {
+        background: var(--orange);
+      }
+      .al.ia i {
+        background: var(--bleu);
+      }
+      .al .t {
+        flex: 1;
+      }
+      .al .t b {
+        font-weight: 500;
+      }
+      .al .t div {
+        font: 11px var(--mono);
+        color: var(--texte2);
+      }
+      .al .d {
+        font: 12px var(--mono);
+        color: var(--texte2);
+        white-space: nowrap;
+      }
+      .al.er .d {
+        color: var(--rouge);
+      }
+      .vide {
+        color: var(--faible);
+        padding: 18px 0;
+        text-align: center;
+      }
+      .bg {
+        display: grid;
+        grid-template-columns: 56px 1fr 52px;
+        gap: 6px 8px;
+        align-items: center;
+        font: 12px var(--mono);
+      }
+      .bg .barre {
+        height: 14px;
+        background: #1f2126;
+        border-radius: 1px;
+        overflow: hidden;
+      }
+      .bg .barre i {
+        display: block;
+        height: 100%;
+        background: var(--vert);
+      }
+      .bg .v {
+        text-align: right;
+        color: var(--vert);
+      }
+      .log {
+        font: 12px var(--mono);
+        overflow: auto;
+        max-height: 230px;
+      }
+      .log div {
+        padding: 3px 0;
+        border-bottom: 1px solid var(--bord);
+        white-space: nowrap;
+      }
+      .log .h {
+        color: var(--faible);
+        margin-right: 8px;
+      }
+      #cv {
+        width: 100%;
+        height: auto;
+        display: block;
+        background: #000;
+        border-radius: 2px;
+      }
+      .leg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font: 11px var(--mono);
+        color: var(--texte2);
+        padding-top: 8px;
+      }
+      .leg i {
+        display: inline-block;
+        width: 12px;
+        height: 2px;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      details {
+        margin: 0 16px 16px;
+        border-top: 1px solid var(--bord);
+      }
+      summary {
+        cursor: pointer;
+        padding: 10px 0;
+        font-weight: 500;
+        color: var(--texte2);
+      }
+      .ligne {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin: 6px 0;
+      }
+      .prog {
+        height: 4px;
+        background: #1f2126;
+        margin: 8px 0;
+      }
+      #bf {
+        height: 100%;
+        width: 0;
+        background: var(--vert);
+      }
+      .note {
+        color: var(--texte2);
+        font-size: 12px;
+      }
+      @media (max-width: 1200px) {
+        .w5,
+        .w7,
+        .w6,
+        .w4 {
+          grid-column: span 12;
+        }
+        .w2,
+        .w3 {
+          grid-column: span 6;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="nav">
+      <div class="fil">Radar UNH / <b>Salle de contrôle</b></div>
+      <div class="esp"></div>
+      <span id="st" class="pastille wr">mode démo</span>
+      <span id="hr">--:--:--</span>
+    </div>
+    <div class="vars">
+      <div class="var">
+        <label>Broker</label
+        ><input
+          id="H"
+          value="wss://b1f780d1.ala.eu-central-1.emqxsl.com:8084/mqtt"
+          style="width: 340px"
+        />
+      </div>
+      <div class="var">
+        <label>Compte</label
+        ><input
+          id="U"
+          placeholder="affichage / operateur"
+          style="width: 150px"
+        />
+      </div>
+      <div class="var">
+        <label>Mot de passe</label
+        ><input id="PW" type="password" style="width: 120px" />
+      </div>
+      <button id="bc" class="pri">Connecter</button
+      ><button id="bd">Démo</button>
+      <div class="sep"></div>
+      <div class="var">
+        <label>Graine</label
+        ><input id="cG" type="number" value="42" style="width: 60px" />
+      </div>
+      <div class="var">
+        <label>Accél.</label
+        ><input id="cA" type="number" value="1" style="width: 46px" />
+      </div>
+      <div class="var">
+        <label>IA</label><input id="cI" type="checkbox" checked />
+      </div>
+      <button id="k1">▶ Démarrer</button><button id="k2">Pause</button
+      ><button id="k3">Reprendre</button><button id="k4">■ Arrêter</button>
+      <button id="k5">IA on</button><button id="k6">IA off</button>
+    </div>
+    <div class="tab">
+      <div class="p stat w2">
+        <h3>Avions suivis</h3>
+        <div class="c"><b id="sA">0</b></div>
+      </div>
+      <div class="p stat w2">
+        <h3>Alertes actives</h3>
+        <div class="c"><b id="sB">0</b></div>
+      </div>
+      <div class="p stat w2">
+        <h3>Séparation minimale</h3>
+        <div class="c"><b id="sC">–</b><small>NM</small></div>
+      </div>
+      <div class="p stat w2">
+        <h3>Temps simulé</h3>
+        <div class="c"><b id="sD">0</b><small>s</small></div>
+      </div>
+      <div class="p stat etat w2" id="eN1">
+        <h3>N1 · Radar</h3>
+        <div class="c">
+          <div><b>–</b><span class="mode"></span></div>
+        </div>
+      </div>
+      <div class="p stat etat w2" id="eN2">
+        <h3>N2 · Avions</h3>
+        <div class="c">
+          <div><b>–</b><span class="mode"></span></div>
+        </div>
+      </div>
+
+      <div class="p w7">
+        <h3>Situation radar <span id="sw">PPI · 60 NM</span></h3>
+        <div class="c">
+          <canvas id="cv" width="800" height="800"></canvas>
+          <div class="leg">
+            <span><i style="background: #ffff00"></i>avion</span
+            ><span><i style="background: #5794f2"></i>historique</span
+            ><span><i style="background: #fff"></i>trajectoire prédite</span
+            ><span><i style="background: #ff0000"></i>alerte</span
+            ><span
+              ><i style="background: #ffff00"></i>zone interdite (&lt;
+              FL050)</span
+            >
+          </div>
+        </div>
+      </div>
+      <div
+        class="w5"
+        style="display: flex; flex-direction: column; gap: 8px; min-width: 0"
+      >
+        <div class="p stat etat" id="eN3">
+          <h3>N3 · Contrôle</h3>
+          <div class="c">
+            <div><b>–</b><span class="mode"></span></div>
+          </div>
+        </div>
+        <div class="p">
+          <h3>Alertes <span>atc/alertes · ia/conflits</span></h3>
+          <div class="c" id="al"></div>
+        </div>
+        <div class="p" style="flex: 1">
+          <h3>Vols <span id="ts"></span></h3>
+          <div class="c">
+            <table>
+              <thead>
+                <tr>
+                  <th>Indicatif</th>
+                  <th>FL</th>
+                  <th>Cap</th>
+                  <th>Vit.</th>
+                  <th>Squawk</th>
+                  <th>Dist.</th>
+                  <th>État</th>
+                </tr>
+              </thead>
+              <tbody id="fl"></tbody>
+            </table>
+            <div class="ligne">
+              <button id="bu">Urgence 7700 sur le vol choisi (démo)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p w6">
+        <h3>Séparation minimale et alertes</h3>
+        <div class="c">
+          <div style="position: relative; height: 220px">
+            <canvas id="c1"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="p w3">
+        <h3>Niveaux de vol</h3>
+        <div class="c"><div class="bg" id="bgv"></div></div>
+      </div>
+      <div class="p w3">
+        <h3>Journal ATC <span>clairances · accusés</span></h3>
+        <div class="c">
+          <div class="log" id="atc"><div class="mu">aucun message</div></div>
+        </div>
+      </div>
+    </div>
+    <details>
+      <summary>Outils — collecte CSV et jeu d'entraînement IA</summary>
+      <div class="tab" style="padding: 0 0 8px">
+        <div class="p w6">
+          <h3>Collecte de données</h3>
+          <div class="c">
+            <div id="cnt"></div>
+            <div class="prog"><div id="bf"></div></div>
+            <div class="ligne">
+              <button id="be">Exporter CSV</button
+              ><button id="br">Réinitialiser</button
+              ><span class="sep"></span> Messages bruts :
+              <b id="rw" style="font-family: var(--mono)">0</b
+              ><button id="bx">Exporter</button><button id="bz">Vider</button>
+            </div>
+            <div class="note">
+              En mode MQTT, la collecte enregistre sim/verite (N2). Bruts :
+              t_ms, topic, payload.
+            </div>
+          </div>
+        </div>
+        <div class="p w6">
+          <h3>Jeu d'entraînement IA</h3>
+          <div class="c">
+            <div class="ligne">
+              <div class="var">
+                <label>États</label
+                ><input
+                  id="nE"
+                  type="number"
+                  value="20000"
+                  style="width: 80px"
+                />
+              </div>
+              <div class="var">
+                <label>CONFLIT=1</label
+                ><input
+                  id="nP"
+                  type="number"
+                  value="10000"
+                  style="width: 80px"
+                />
+              </div>
+              <div class="var">
+                <label>CONFLIT=0</label
+                ><input
+                  id="nN"
+                  type="number"
+                  value="20000"
+                  style="width: 80px"
+                />
+              </div>
+              <button id="bg" class="pri">Générer</button>
+            </div>
+            <div id="gs" class="note"></div>
+            <div class="note">
+              CONFLIT = 1 si les deux avions passent à moins de 3 NM et 1 000 ft
+              dans les 120 s qui suivent, d'après le vol simulé réel.
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+    <script>
+      // ===== Modèle : unités NM, kt, ft ; temps simulé (1 s réelle = SIM s) =====
+      const NM = 60,
+        SIM = 20,
+        D2R = Math.PI / 180,
+        URG = ["7700", "7600", "7500"];
+      let tr = [],
+        cf = [],
+        ext = [],
+        rows = [],
+        sel = null,
+        tsim = 0,
+        nxt = 60,
+        acc = 0,
+        sweep = 0,
+        mode = "demo",
+        cl = null;
+      const $ = (i) => document.getElementById(i),
+        rnd = (a, b) => a + Math.random() * (b - a);
+      function mk(id, x, y, cap, vit, alt) {
+        const sq = String(Math.floor(rnd(1000, 6777)));
+        return {
+          id,
+          x,
+          y,
+          cap,
+          capc: cap,
+          vit,
+          alt,
+          altc: alt,
+          sq,
+          sq0: sq,
+          trail: [],
+          pred: null,
+          last: Date.now(),
+        };
+      }
+      function spawn(id, d0 = 35, d1 = 55) {
+        const b = rnd(0, 360),
+          d = rnd(d0, d1);
+        return mk(
+          id,
+          d * Math.sin(b * D2R),
+          d * Math.cos(b * D2R),
+          (b + 180 + rnd(-50, 50) + 360) % 360,
+          Math.round(rnd(180, 450)),
+          Math.round(rnd(5, 35)) * 1000,
+        );
+      }
+      function init() {
+        // 2 avions en route de collision au même niveau + 4 autres
+        tr = [
+          mk("AF123", -30, 0, 90, 300, 30000),
+          mk("BA456", 0, -27, 0, 270, 30500),
+        ];
+        tr.forEach((a) => (a.fix = 1));
+        ["LH789", "KQ101", "ET202", "SN303"].forEach((i) => tr.push(spawn(i)));
+        tsim = 0;
+        ext = [];
+        rows = [];
+      }
+      const pos = (a, t) => {
+        const v = (a.vit / 3600) * t;
+        return [
+          a.x + v * Math.sin(a.cap * D2R),
+          a.y + v * Math.cos(a.cap * D2R),
+        ];
+      };
+      const preds = (a) => a.pred || [30, 60, 120].map((t) => pos(a, t)); // trajectoire prédite (IA si reçue, sinon linéaire)
+      const urg = (a) => URG.includes(a.sq);
+      const etat = (a) =>
+        urg(a)
+          ? "URGENCE"
+          : cf.some((c) => c.a == a.id || c.b == a.id)
+            ? "CONFLIT"
+            : "OK";
+      function conflits() {
+        // alerte prédictive : extrapolation linéaire sur 120 s
+        const o = [];
+        for (let i = 0; i < tr.length; i++)
+          for (let j = i + 1; j < tr.length; j++) {
+            const a = tr[i],
+              b = tr[j];
+            if (Math.abs(a.alt - b.alt) >= 1000) continue;
+            for (let t = 0; t <= 120; t++) {
+              const p = pos(a, t),
+                q = pos(b, t);
+              if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 3) {
+                o.push({ a: a.id, b: b.id, t });
+                break;
+              }
+            }
+          }
+        return o;
+      }
+      function avance(a, dt) {
+        // virage 3 °/s, altitude 25 ft/s, déplacement
+        const d = ((a.capc - a.cap + 540) % 360) - 180,
+          s = 3 * dt;
+        a.cap =
+          Math.abs(d) <= s ? a.capc : (a.cap + Math.sign(d) * s + 360) % 360;
+        const e = a.altc - a.alt,
+          m = 25 * dt;
+        a.alt = Math.abs(e) <= m ? a.altc : a.alt + Math.sign(e) * m;
+        const v = (a.vit / 3600) * dt;
+        a.x += v * Math.sin(a.cap * D2R);
+        a.y += v * Math.cos(a.cap * D2R);
+      }
+      function step(dt) {
+        tsim += dt;
+        tr.forEach((a) => {
+          avance(a, dt);
+          if (Math.hypot(a.x, a.y) > NM + 5)
+            Object.assign(a, spawn(a.id), { fix: 0 });
+        });
+        if (tsim >= nxt) {
+          nxt = tsim + rnd(40, 100);
+          const c = tr.filter((a) => !a.fix),
+            a = c[Math.floor(Math.random() * c.length)];
+          if (a) {
+            if (Math.random() < 0.5)
+              a.altc = Math.max(3000, a.alt + Math.round(rnd(-3, 3)) * 1000);
+            else a.capc = (a.cap + rnd(-60, 60) + 360) % 360;
+          }
+        }
+        acc += dt;
+        while (acc >= 2) {
+          acc -= 2;
+          rec();
+        }
+      }
+      function rec() {
+        // un échantillon par avion
+        if (rows.length > 200000) return;
+        tr.forEach((a) =>
+          rows.push([
+            Math.round(tsim),
+            a.id,
+            a.x.toFixed(2),
+            a.y.toFixed(2),
+            Math.round(a.cap),
+            Math.round(a.vit),
+            Math.round(a.alt),
+            a.sq,
+            Math.hypot(a.x, a.y).toFixed(1),
+            etat(a),
+            a.cap !== a.capc || a.alt !== a.altc ? 1 : 0,
+          ]),
+        );
+      }
+      // ===== Scope radar =====
+      const cv = $("cv"),
+        cx = cv.getContext("2d"),
+        W = cv.width,
+        C = W / 2,
+        K = (C - 30) / NM,
+        P = (x, y) => [C + x * K, C - y * K];
+      const az = (a) => (Math.atan2(a.x, a.y) / D2R + 360) % 360;
+      const GRIS = "#3c3f44",
+        GRIS2 = "#6b6f76",
+        DB = "#ffff00",
+        ROUGE = "#ff0000",
+        JAUNE = "#ffff00",
+        BLEU = "#5794f2";
+      function draw() {
+        cx.fillStyle = "#000";
+        cx.fillRect(0, 0, W, W);
+        cx.font = '12px "Roboto Mono",Consolas,monospace';
+        for (let r = 10; r <= 60; r += 10) {
+          cx.strokeStyle = r % 30 == 0 ? GRIS2 : GRIS;
+          cx.lineWidth = 1;
+          cx.beginPath();
+          cx.arc(C, C, r * K, 0, 7);
+          cx.stroke();
+          if (r % 30 == 0) {
+            cx.fillStyle = GRIS2;
+            cx.fillText(
+              r + " NM",
+              C + r * K * Math.sin(2.36) + 4,
+              C - r * K * Math.cos(2.36) - 4,
+            );
+          }
+        }
+        for (let d = 0; d < 360; d += 10) {
+          const s = Math.sin(d * D2R),
+            c = -Math.cos(d * D2R),
+            R0 = 60 * K,
+            l = d % 30 == 0 ? 10 : 5;
+          cx.strokeStyle = GRIS2;
+          cx.beginPath();
+          cx.moveTo(C + s * (R0 - l), C + c * (R0 - l));
+          cx.lineTo(C + s * R0, C + c * R0);
+          cx.stroke();
+          if (d % 30 == 0) {
+            cx.fillStyle = GRIS2;
+            cx.textAlign = "center";
+            cx.fillText(
+              String(d).padStart(3, "0"),
+              C + s * (R0 - 22),
+              C + c * (R0 - 22) + 4,
+            );
+            cx.textAlign = "left";
+          }
+        }
+        cx.strokeStyle = GRIS;
+        cx.beginPath();
+        cx.moveTo(C - 6, C);
+        cx.lineTo(C + 6, C);
+        cx.moveTo(C, C - 6);
+        cx.lineTo(C, C + 6);
+        cx.stroke();
+        // zone interdite (contrat : centre -15,20 ; rayon 5 NM ; sous FL050)
+        const [zx, zy] = P(-15, 20);
+        cx.strokeStyle = JAUNE;
+        cx.setLineDash([6, 4]);
+        cx.beginPath();
+        cx.arc(zx, zy, 5 * K, 0, 7);
+        cx.stroke();
+        cx.setLineDash([]);
+        cx.fillStyle = JAUNE;
+        cx.fillText("R-01 SFC-050", zx - 44, zy + 5 * K + 16);
+        // antenne
+        cx.strokeStyle = "#00ff00";
+        cx.beginPath();
+        cx.moveTo(C, C);
+        cx.lineTo(
+          C + 60 * K * Math.sin(sweep * D2R),
+          C - 60 * K * Math.cos(sweep * D2R),
+        );
+        cx.stroke();
+        // lignes de conflit
+        cf.forEach((c) => {
+          const a = tr.find((o) => o.id == c.a),
+            b = tr.find((o) => o.id == c.b);
+          if (!a || !b) return;
+          cx.strokeStyle = ROUGE;
+          cx.beginPath();
+          cx.moveTo(...P(a.x, a.y));
+          cx.lineTo(...P(b.x, b.y));
+          cx.stroke();
+        });
+        // pistes
+        tr.forEach((a) => {
+          const [px, py] = P(a.x, a.y),
+            e = etat(a),
+            alerte = e != "OK",
+            col = alerte ? ROUGE : DB,
+            clign = alerte && Date.now() % 1000 < 500;
+          cx.fillStyle = BLEU;
+          a.trail.slice(-6).forEach((t, i) => {
+            const q = P(t[0], t[1]);
+            cx.globalAlpha = 0.25 + i * 0.12;
+            cx.beginPath();
+            cx.arc(q[0], q[1], 2, 0, 7);
+            cx.fill();
+          });
+          cx.globalAlpha = 1;
+          const pr = preds(a);
+          cx.strokeStyle = "#fff";
+          cx.beginPath();
+          cx.moveTo(px, py);
+          cx.lineTo(...P(pr[0][0], pr[0][1]));
+          cx.stroke();
+          cx.strokeStyle = "rgba(255,255,255,.35)";
+          cx.setLineDash([2, 3]);
+          cx.beginPath();
+          cx.moveTo(...P(pr[0][0], pr[0][1]));
+          pr.slice(1).forEach((p) => cx.lineTo(...P(p[0], p[1])));
+          cx.stroke();
+          cx.setLineDash([]);
+          cx.strokeStyle = col;
+          cx.lineWidth = 1.5;
+          cx.beginPath();
+          cx.arc(px, py, 4, 0, 7);
+          cx.stroke();
+          cx.lineWidth = 1;
+          if (a.id == sel) {
+            cx.strokeStyle = "#fff";
+            cx.strokeRect(px - 8, py - 8, 16, 16);
+          }
+          cx.strokeStyle = col;
+          cx.beginPath();
+          cx.moveTo(px + 4, py - 4);
+          cx.lineTo(px + 18, py - 18);
+          cx.stroke();
+          cx.fillStyle = col;
+          cx.fillText(a.id, px + 21, py - 24);
+          cx.fillText(
+            String(Math.round(a.alt / 100)).padStart(3, "0") +
+              " " +
+              String(Math.round(a.vit / 10)).padStart(2, "0"),
+            px + 21,
+            py - 10,
+          );
+          if (alerte && !clign)
+            cx.fillText(
+              e == "CONFLIT" ? "CA" : "EM " + a.sq,
+              px + 21 + cx.measureText(a.id + " ").width,
+              py - 24,
+            );
+        });
+      }
+      cv.onclick = (e) => {
+        const r = cv.getBoundingClientRect(),
+          s = W / r.width,
+          mx = (e.clientX - r.left) * s,
+          my = (e.clientY - r.top) * s;
+        let b = null,
+          bd = 25;
+        tr.forEach((a) => {
+          const [p, q] = P(a.x, a.y),
+            d = Math.hypot(p - mx, q - my);
+          if (d < bd) {
+            bd = d;
+            b = a.id;
+          }
+        });
+        sel = b;
+        ui();
+      };
+      // ===== Interface : alertes, liste des vols, statistiques =====
+      Chart.defaults.color = "#8e9298";
+      Chart.defaults.borderColor = "#25282d";
+      Chart.defaults.font.family = 'Inter, "Segoe UI", Roboto, sans-serif';
+      Chart.defaults.font.size = 11;
+      const ch1 = new Chart($("c1"), {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: "Séparation min (NM)",
+              data: [],
+              borderColor: "#00ff00",
+              fill: false,
+              pointRadius: 0,
+              borderWidth: 1.5,
+              tension: 0.2,
+            },
+            {
+              label: "Seuil 3 NM",
+              data: [],
+              borderColor: "#ff0000",
+              borderDash: [4, 4],
+              pointRadius: 0,
+              borderWidth: 1,
+            },
+            {
+              label: "Alertes",
+              data: [],
+              borderColor: "#ff8800",
+              stepped: true,
+              pointRadius: 0,
+              borderWidth: 1.5,
+              yAxisID: "y1",
+            },
+          ],
+        },
+        options: {
+          animation: false,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              position: "bottom",
+              align: "start",
+              labels: { boxWidth: 14, boxHeight: 2 },
+            },
+          },
+          scales: {
+            x: { ticks: { maxTicksLimit: 7 }, grid: { color: "#1f2126" } },
+            y: { min: 0, grid: { color: "#1f2126" } },
+            y1: {
+              position: "right",
+              min: 0,
+              ticks: { stepSize: 1 },
+              grid: { display: false },
+            },
+          },
+        },
+      });
+      function ui() {
+        const now = Date.now();
+        ext = ext.filter((e) => now - e.t0 < 30000);
+        const A = [];
+        if (mode == "live") {
+          // alertes officielles de N3 + predictions de l'IA
+          cf = [];
+          Object.values(alr).forEach((al) => {
+            if (al.etat == "terminee" && now - al.t0 > 10000) {
+              delete alr[al.id];
+              return;
+            }
+            if (al.type == "STCA" && al.etat != "terminee")
+              cf.push({ a: al.avions[0], b: al.avions[1], t: al.dans_s || 0 });
+            const c =
+                al.type == "URGENCE" ? "ur" : al.etat == "active" ? "er" : "",
+              o = al.origine == "ia" ? " (IA)" : "";
+            const h =
+              al.type == "URGENCE"
+                ? `URGENCE ${al.squawk || ""} – ${al.avions[0]}`
+                : al.type == "ZONE"
+                  ? `ZONE INTERDITE – ${al.avions[0]}`
+                  : `STCA${o} ${al.avions.join(" / ")}`;
+            A.push({
+              c,
+              h: `${al.id} ${h}`,
+              r:
+                al.etat.toUpperCase() +
+                (al.dans_s ? ` · T-${al.dans_s} s` : ""),
+              k:
+                al.type == "URGENCE"
+                  ? -1
+                  : al.etat == "terminee"
+                    ? 998
+                    : al.dans_s || 0,
+            });
+          });
+          iac.forEach((p) =>
+            A.push({
+              c: "ia",
+              h: `Prédiction IA ${p.a} / ${p.b}`,
+              s: `p = ${(+p.p).toFixed(2)} · min ${(+p.dmin_nm).toFixed(1)} NM`,
+              r: `dans ${p.dans_s} s`,
+              k: 500,
+            }),
+          );
+        } else {
+          cf = conflits();
+          tr.filter(urg).forEach((a) =>
+            A.push({
+              c: "ur",
+              h: `URGENCE ${a.sq} – ${a.id}`,
+              r: "PRIORITÉ",
+              k: -1,
+            }),
+          );
+          cf.forEach((c) =>
+            A.push({
+              c: c.t < 30 ? "er" : "",
+              h: `CONFLIT ${c.a} / ${c.b}`,
+              r: c.t == 0 ? "SÉPARATION PERDUE" : "T-" + c.t + " s",
+              k: c.t,
+            }),
+          );
+        }
+        ext.forEach((e) => A.push({ c: "", h: "ATC : " + e.m, r: "", k: 999 }));
+        A.sort((x, y) => x.k - y.k);
+        $("al").innerHTML = A.length
+          ? A.map(
+              (a) =>
+                `<div class="al ${a.c}"><i></i><div class="t"><b>${a.h}</b>${a.s ? `<div>${a.s}</div>` : ""}</div><div class="d">${a.r}</div></div>`,
+            ).join("")
+          : '<div class="vide">Aucune alerte</div>';
+        $("fl").innerHTML =
+          tr
+            .map((a) => {
+              const e = etat(a);
+              return `<tr class="${a.id == sel ? "s" : ""}" onclick="sel='${a.id}';ui()"><td>${a.id}</td><td>${Math.round(a.alt / 100)}</td><td>${Math.round(a.cap)}°</td><td>${Math.round(a.vit)}</td><td>${a.sq}</td><td>${Math.hypot(a.x, a.y).toFixed(0)} NM</td><td><span class="badge ${e == "OK" ? "ok" : e == "CONFLIT" ? "er" : "wr"}">${e == "OK" ? "normal" : e.toLowerCase()}</span></td></tr>`;
+            })
+            .join("") || '<tr><td colspan="7" class="mu">aucun vol</td></tr>';
+        let sm = null;
+        for (let i = 0; i < tr.length; i++)
+          for (let j = i + 1; j < tr.length; j++) {
+            const d = Math.hypot(tr[i].x - tr[j].x, tr[i].y - tr[j].y);
+            if (sm === null || d < sm) sm = d;
+          }
+        const nAl = A.filter((a) => a.c == "er" || a.c == "ur").length;
+        $("sA").textContent = tr.length;
+        $("sB").textContent = nAl;
+        $("sB").style.color = nAl ? "#ff0000" : "#00ff00";
+        $("sC").textContent = sm === null ? "–" : sm.toFixed(1);
+        $("sC").style.color =
+          sm === null
+            ? "#d8d9da"
+            : sm < 3
+              ? "#ff0000"
+              : sm < 5
+                ? "#ff8800"
+                : "#00ff00";
+        $("sD").textContent = Math.round(tsim);
+        const L = ch1.data.labels;
+        L.push(Math.round(tsim) + " s");
+        ch1.data.datasets[0].data.push(sm === null ? null : +sm.toFixed(1));
+        ch1.data.datasets[1].data.push(3);
+        ch1.data.datasets[2].data.push(nAl);
+        if (L.length > 60) {
+          L.shift();
+          ch1.data.datasets.forEach((d) => d.data.shift());
+        }
+        ch1.update();
+        $("bgv").innerHTML =
+          tr
+            .slice()
+            .sort((a, b) => b.alt - a.alt)
+            .map(
+              (a) =>
+                `<span>${a.id}</span><div class="barre"><i style="width:${Math.min(100, a.alt / 400)}%"></i></div><span class="v">FL${String(Math.round(a.alt / 100)).padStart(3, "0")}</span>`,
+            )
+            .join("") || '<span class="mu">aucun vol</span>';
+        ["n1", "n2", "n3"].forEach((p) => {
+          const e = pst[p],
+            el = $("e" + p.toUpperCase()),
+            ok = e && e.etat == "online";
+          el.className =
+            "p stat etat " +
+            (p == "n3" ? "" : "w2 ") +
+            (ok ? "up" : e ? "down" : "");
+          el.querySelector("b").textContent = e
+            ? ok
+              ? "EN LIGNE"
+              : "HORS LIGNE"
+            : mode == "live"
+              ? "?"
+              : "DÉMO";
+          el.querySelector(".mode").textContent =
+            e && e.mode ? "mode " + e.mode : "";
+        });
+        $("ts").textContent = tr.length + " pistes";
+        const n = rows.length;
+        $("cnt").innerHTML =
+          `Échantillons collectés : <b class="${n >= 5000 ? "ok" : "wr"}" style="font-family:var(--mono)">${n}</b> / 5000`;
+        $("bf").style.width = Math.min(100, n / 50) + "%";
+      }
+      // ===== Export CSV =====
+      $("be").onclick = () => {
+        const h =
+          "t_sim_s,id,x_nm,y_nm,cap_deg,vit_kt,alt_ft,squawk,dist_nm,etat,clair_en_cours\n";
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([h + rows.map((r) => r.join(",")).join("\n")], {
+            type: "text/csv",
+          }),
+        );
+        a.download = "trafic_radar.csv";
+        a.click();
+      };
+      $("br").onclick = () => {
+        rows = [];
+        ui();
+      };
+      $("bu").onclick = () => {
+        if (mode == "live")
+          return st(
+            "en mode MQTT, l'urgence se déclenche sur N2 (touches A, B, C)",
+            "wr",
+          );
+        const a = tr.find((o) => o.id == sel) || tr[0];
+        if (a) {
+          a.sq = urg(a) ? a.sq0 : "7700";
+          ui();
+        }
+      };
+      // ===== Jeu d'entraînement : génération accélérée, sans affichage =====
+      const PAS = 5,
+        HOR = 120,
+        R = (v, n = 2) => +v.toFixed(n),
+        sg = () => (Math.random() < 0.5 ? -1 : 1);
+      const HE =
+        "episode,t_s,id,x_nm,y_nm,cap_deg,vit_kt,alt_ft,squawk,clairance_en_cours,x_p30,y_p30,x_p60,y_p60,x_p120,y_p120";
+      const HP =
+        "episode,t_s,id1,id2,x1_nm,y1_nm,cap1_deg,v1_kt,alt1_ft,clair1,x2_nm,y2_nm,cap2_deg,v2_kt,alt2_ft,clair2,dist_nm,dalt_ft,CONFLIT,t_avant_conflit_s,sep_min_120s_nm";
+      function clairAlea(a) {
+        if (Math.random() < 0.5)
+          a.capc = (a.cap + sg() * rnd(15, 70) + 360) % 360;
+        else
+          a.altc = Math.min(
+            40000,
+            Math.max(3000, a.alt + sg() * Math.round(rnd(1, 3)) * 1000),
+          );
+      }
+      function episode(kind, ep) {
+        let A = [],
+          T,
+          ev = [];
+        if (kind == "conflit") {
+          const Tm = rnd(150, 300),
+            M = [rnd(-15, 15), rnd(-15, 15)],
+            h1 = rnd(0, 360),
+            h2 = (h1 + rnd(30, 330)) % 360,
+            c = Math.random();
+          const off = c < 0.6 || c >= 0.8 ? rnd(0, 2.4) : rnd(3.5, 9),
+            dalt = c < 0.8 ? rnd(0, 900) : rnd(1500, 6000),
+            a1 = Math.round(rnd(80, 320)) * 100,
+            o = off * sg();
+          const M2 = [
+            M[0] + o * Math.cos(h2 * D2R),
+            M[1] - o * Math.sin(h2 * D2R),
+          ];
+          const mk2 = (id, h, v, p, alt) => {
+            const d = (v / 3600) * Tm;
+            return mk(
+              id,
+              p[0] - d * Math.sin(h * D2R),
+              p[1] - d * Math.cos(h * D2R),
+              h,
+              v,
+              alt,
+            );
+          };
+          A = [
+            mk2("A1", h1, Math.round(rnd(180, 450)), M, a1),
+            mk2(
+              "A2",
+              h2,
+              Math.round(rnd(180, 450)),
+              M2,
+              Math.round((a1 + sg() * dalt) / 100) * 100,
+            ),
+          ];
+          T = Math.round(Tm + 200);
+          if (Math.random() < 0.35)
+            ev.push([Math.round(rnd(20, Tm - 60)), A[0]]);
+        } else {
+          const n = 4 + Math.floor(Math.random() * 5);
+          for (let i = 0; i < n; i++) A.push(spawn("A" + (i + 1), 8, 55));
+          T = 600;
+        }
+        const H = A.map(() => []);
+        for (let t = 0; t <= T; t++) {
+          if (kind != "conflit")
+            A.forEach((a) => {
+              if (Math.random() < 0.01) clairAlea(a);
+            });
+          ev.forEach((e) => {
+            if (e[0] == t) clairAlea(e[1]);
+          });
+          A.forEach((a, i) => {
+            H[i][t] =
+              Math.hypot(a.x, a.y) > NM + 10
+                ? null
+                : {
+                    x: a.x,
+                    y: a.y,
+                    cap: a.cap,
+                    vit: a.vit,
+                    alt: a.alt,
+                    sq: a.sq,
+                    cl: a.cap !== a.capc || a.alt !== a.altc ? 1 : 0,
+                  };
+            avance(a, 1);
+          });
+        }
+        const et = [],
+          pr = [];
+        for (let t = 0; t + HOR <= T; t += PAS) {
+          if (kind == "normal")
+            A.forEach((a, i) => {
+              const s = H[i][t];
+              if (!s) return;
+              et.push([
+                ep,
+                t,
+                a.id,
+                R(s.x),
+                R(s.y),
+                R(s.cap, 1),
+                s.vit,
+                Math.round(s.alt),
+                s.sq,
+                s.cl,
+                ...[30, 60, 120].flatMap((d) => {
+                  const f = H[i][t + d];
+                  return f ? [R(f.x), R(f.y)] : ["", ""];
+                }),
+              ]);
+            });
+          for (let i = 0; i < A.length; i++)
+            for (let j = i + 1; j < A.length; j++) {
+              const p = H[i][t],
+                q = H[j][t];
+              if (!p || !q) continue;
+              let lab = 0,
+                tc = 999,
+                sm = 1e9;
+              for (let d = 0; d <= HOR; d++) {
+                const u = H[i][t + d],
+                  w = H[j][t + d];
+                if (!u || !w) continue;
+                const dh = Math.hypot(u.x - w.x, u.y - w.y);
+                if (dh < sm) sm = dh;
+                if (!lab && dh < 3 && Math.abs(u.alt - w.alt) < 1000) {
+                  lab = 1;
+                  tc = d;
+                }
+              }
+              pr.push([
+                ep,
+                t,
+                A[i].id,
+                A[j].id,
+                R(p.x),
+                R(p.y),
+                R(p.cap, 1),
+                p.vit,
+                Math.round(p.alt),
+                p.cl,
+                R(q.x),
+                R(q.y),
+                R(q.cap, 1),
+                q.vit,
+                Math.round(q.alt),
+                q.cl,
+                R(Math.hypot(p.x - q.x, p.y - q.y)),
+                Math.round(Math.abs(p.alt - q.alt)),
+                lab,
+                tc,
+                R(sm),
+              ]);
+            }
+        }
+        return { et, pr };
+      }
+      function generer(nE, nP, nN) {
+        const ET = [],
+          POS = [],
+          NEG = [],
+          seen = new Set();
+        let ep = 0,
+          dup = 0;
+        while (
+          (ET.length < nE || POS.length < nP || NEG.length < nN) &&
+          ep < 20000
+        ) {
+          ep++;
+          const needC = POS.length < nP,
+            needN = ET.length < nE || NEG.length < nN;
+          const r = episode(
+            needC && (ep % 3 || !needN) ? "conflit" : "normal",
+            ep,
+          );
+          r.et.forEach((x) => {
+            const k = x.slice(2).join();
+            if (seen.has(k)) {
+              dup++;
+              return;
+            }
+            seen.add(k);
+            ET.push(x);
+          });
+          r.pr.forEach((x) => {
+            const k = "p" + x.slice(2).join();
+            if (seen.has(k)) {
+              dup++;
+              return;
+            }
+            seen.add(k);
+            (x[18] ? POS : NEG).push(x);
+          });
+        }
+        const pick = (a, n) => {
+          if (a.length <= n) return a;
+          for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+          }
+          return a.slice(0, n);
+        };
+        const P = pick(POS, nP),
+          N = pick(NEG, nN);
+        return {
+          et: ET.slice(0, nE),
+          pr: P.concat(N).sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+          pos: P.length,
+          neg: N.length,
+          dup,
+          ep,
+        };
+      }
+      function dl(nom, h, rows) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([h + "\n" + rows.map((r) => r.join(",")).join("\n")], {
+            type: "text/csv",
+          }),
+        );
+        a.download = nom;
+        a.click();
+      }
+      $("bg").onclick = () => {
+        $("gs").textContent = "Génération en cours…";
+        setTimeout(() => {
+          const r = generer(+$("nE").value, +$("nP").value, +$("nN").value);
+          dl("etats_normaux.csv", HE, r.et);
+          setTimeout(() => dl("paires_conflits.csv", HP, r.pr), 700);
+          $("gs").innerHTML =
+            `États normaux : <b>${r.et.length}</b> · Paires CONFLIT=1 : <b>${r.pos}</b> · CONFLIT=0 : <b>${r.neg}</b> (${((100 * r.pos) / Math.max(1, r.pos + r.neg)).toFixed(0)} % de positifs) · doublons supprimés : <b>${r.dup}</b> · épisodes simulés : ${r.ep}`;
+        }, 30);
+      };
+      // ===== Capture des messages MQTT bruts (t_ms, topic, payload) =====
+      let raw = [];
+      const csvq = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+      $("bx").onclick = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob(
+            [
+              "t_ms,topic,payload\n" +
+                raw
+                  .map((r) => r[0] + "," + csvq(r[1]) + "," + csvq(r[2]))
+                  .join("\n") +
+                "\n",
+            ],
+            { type: "text/csv" },
+          ),
+        );
+        a.download = "mqtt_bruts.csv";
+        a.click();
+      };
+      $("bz").onclick = () => {
+        raw = [];
+        $("rw").textContent = 0;
+      };
+      // ===== MQTT (WebSocket) : conforme au contrat MQTT v1.0 (préfixe unh/grp-radar/radar/) =====
+      const PFX = "unh/grp-radar/radar/";
+      let alr = {},
+        iac = [],
+        pst = {},
+        atcLog = [];
+      const st = (t, c) => {
+        $("st").textContent = t;
+        $("st").className = "pastille " + c;
+      };
+      const get = (id) => {
+        let a = tr.find((o) => o.id === id);
+        if (!a) {
+          a = mk(id, 0, 0, 0, 0, 0);
+          a.sq = "----";
+          tr.push(a);
+        }
+        a.last = Date.now();
+        return a;
+      };
+      function journal(m) {
+        atcLog.unshift(
+          `<div><span class="h">${new Date().toLocaleTimeString("fr-FR")}</span>${m}</div>`,
+        );
+        atcLog = atcLog.slice(0, 50);
+        $("atc").innerHTML = atcLog.join("");
+      }
+      function rx(t, j, brut) {
+        if (!t.startsWith(PFX)) return;
+        t = t.slice(PFX.length);
+        if (t == "radar/pistes") {
+          if (j.t != null) tsim = j.t;
+          const vus = new Set();
+          (j.pistes || []).forEach((p) => {
+            if (p.etat == "tentative") return;
+            const id = p.ind || "#" + p.id;
+            vus.add(id);
+            const a = get(id);
+            if (a.x || a.y) {
+              a.trail.push([a.x, a.y]);
+              if (a.trail.length > 25) a.trail.shift();
+            }
+            a.x = p.x;
+            a.y = p.y;
+            if (p.cap != null) a.cap = p.cap;
+            if (p.vit != null) a.vit = p.vit;
+            if (p.alt != null) a.alt = p.alt;
+            if (p.squawk) a.sq = p.squawk;
+            a.etatPiste = p.etat;
+          });
+          tr = tr.filter((a) => vus.has(a.id));
+        } else if (/^avions\/[^/]+\/transpondeur$/.test(t)) {
+          const ind = t.split("/")[1];
+          if (!brut) return;
+          const a = tr.find((o) => o.id === ind);
+          if (a) {
+            a.sq = String(j.squawk);
+            if (j.alt != null) a.alt = j.alt;
+          }
+        } else if (t == "sim/verite") {
+          if (j.t != null) tsim = j.t;
+          (j.avions || []).forEach((v) => {
+            if (rows.length < 200000)
+              rows.push([
+                j.t,
+                v.ind,
+                (+v.x).toFixed(2),
+                (+v.y).toFixed(2),
+                Math.round(v.cap),
+                v.vit,
+                v.alt,
+                (tr.find((o) => o.id === v.ind) || {}).sq || "",
+                Math.hypot(v.x, v.y).toFixed(1),
+                cf.some((c) => c.a == v.ind || c.b == v.ind) ? "CONFLIT" : "OK",
+                "",
+              ]);
+          });
+        } else if (t == "ia/trajectoires") {
+          (j.pred || []).forEach((p) => {
+            const a = tr.find((o) => o.id === (p.ind || "#" + p.id));
+            if (a && p.h30 && p.h60 && p.h120)
+              a.pred = [
+                [p.h30.x, p.h30.y],
+                [p.h60.x, p.h60.y],
+                [p.h120.x, p.h120.y],
+              ];
+          });
+        } else if (t == "ia/conflits") {
+          iac = j.paires || [];
+        } else if (t == "atc/alertes") {
+          if (j.id) {
+            j.t0 = Date.now();
+            alr[j.id] = j;
+          }
+        } else if (t == "atc/clairances") {
+          journal(`CLAIRANCE ${j.id} → ${j.ind} : ${j.type} ${j.valeur}`);
+        } else if (t == "atc/clairances/ack") {
+          journal(
+            `ACCUSÉ ${j.id} (${j.ind || ""}) : ${j.statut}${j.raison ? " – " + j.raison : ""}`,
+          );
+        } else if (/^postes\/n[123]\/etat$/.test(t)) {
+          pst[t.split("/")[1]] = j;
+        } else if (t == "sim/commande") {
+          journal(`COMMANDE opérateur : ${brut}`);
+        }
+      }
+      function commande(o) {
+        if (!cl || !cl.connected)
+          return st("connectez-vous d'abord (compte operateur)", "er");
+        o.t = tsim;
+        cl.publish(PFX + "sim/commande", JSON.stringify(o), { qos: 1 }, (e) => {
+          if (e) st("commande refusée : " + e.message, "er");
+        });
+      }
+      $("k1").onclick = () =>
+        commande({
+          cmd: "demarrer",
+          scenario: 1,
+          graine: +$("cG").value,
+          accel: +$("cA").value,
+          ia: $("cI").checked,
+        });
+      $("k2").onclick = () => commande({ cmd: "pause" });
+      $("k3").onclick = () => commande({ cmd: "reprendre" });
+      $("k4").onclick = () => commande({ cmd: "arreter" });
+      $("k5").onclick = () => commande({ cmd: "config", ia: true });
+      $("k6").onclick = () => commande({ cmd: "config", ia: false });
+      $("bc").onclick = () => {
+        const u = $("H").value.trim();
+        if (!u) return st("indiquez l’URL WebSocket", "er");
+        mode = "live";
+        tr = [];
+        rows = [];
+        alr = {};
+        iac = [];
+        pst = {};
+        tsim = 0;
+        if (cl) cl.end(true);
+        cl = mqtt.connect(u, {
+          username: $("U").value,
+          password: $("PW").value,
+          clientId:
+            "tdb-" +
+            ($("U").value || "web") +
+            "-" +
+            Math.random().toString(16).slice(2, 6),
+          reconnectPeriod: 3000,
+        });
+        cl.on("connect", () => {
+          st("MQTT connecté", "ok");
+          cl.subscribe(PFX + "#", { qos: 1 });
+        });
+        cl.on("error", (e) => st("erreur : " + e.message, "er"));
+        cl.on("close", () => st("MQTT déconnecté", "wr"));
+        cl.on("message", (t, m) => {
+          const p = m.toString();
+          if (raw.length < 500000) {
+            raw.push([Date.now(), t, p]);
+            $("rw").textContent = raw.length;
+          }
+          let j = {};
+          if (p) {
+            try {
+              j = JSON.parse(p);
+            } catch (e) {
+              return;
+            }
+          }
+          rx(t, j, p);
+        });
+      };
+      $("bd").onclick = () => {
+        if (cl) {
+          cl.end(true);
+          cl = null;
+        }
+        mode = "demo";
+        init();
+        st("mode démo", "wr");
+      };
+      setInterval(() => {
+        if (mode == "live") {
+          const n = Date.now();
+          tr = tr.filter((a) => n - a.last < 30000);
+        }
+      }, 1000);
+      // ===== Boucle d'animation =====
+      let tp = performance.now();
+      init();
+      function loop(t) {
+        const dt = Math.min(0.1, (t - tp) / 1000);
+        tp = t;
+        sweep = (sweep + dt * 90) % 360;
+        if (mode == "demo") step(dt * SIM);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+      setInterval(ui, 500);
+      ui();
+      setInterval(() => {
+        $("hr").textContent = new Date().toLocaleTimeString("fr-FR");
+      }, 500);
+    </script>
+  </body>
+</html>
